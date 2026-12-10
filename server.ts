@@ -16,7 +16,21 @@ import { BoardroomEngine } from './src/server/boardroom.ts';
 import { MoviePyCompiler } from './src/server/runtime/moviepy.ts';
 import { VideoDirectorEngine } from './src/server/runtime/videoDirector.ts';
 import { TracerService } from './src/server/runtime/tracer.ts';
-import { buildNextCommands, runTitanCoreMadLipz } from './src/engines/titancore_madlipz.ts';
+import {
+  auditAllTitanCoreAssets,
+  buildNextCommands,
+  runTitanCoreMadLipz,
+} from './src/engines/titancore_madlipz.ts';
+import {
+  FREE_OSINT_OPENGEN_TOOLKIT,
+  runOsintHarvestPipeline,
+} from './src/engines/osint_opengen_suite.ts';
+import {
+  OSINT_SCRAPER_MODULES,
+  OsintGeoRegion,
+  OsintScraperModuleId,
+  runLiveOsintTrendScrape,
+} from './src/engines/osint_live_scraper.ts';
 import {
   buildAgentWorkflowPlan,
   buildSdkAndCliSnippets,
@@ -1665,6 +1679,113 @@ app.post('/v1/factory/generations', async (req: Request, res: Response) => {
       next_commands: fallbackCommands,
     });
   }
+});
+
+// 7a-bis. TitanCore Compliance Audit (<= 3.5 words/s & YPP >= 92) + Free OSINT & Omniframe Suite
+app.get('/v1/factory/titancore/audit', (_req: Request, res: Response) => {
+  const report = auditAllTitanCoreAssets();
+  return res.json(report);
+});
+
+app.get('/v1/factory/osint-toolkit', (_req: Request, res: Response) => {
+  return res.json({
+    cost: 'ZDARMA (0 Kč)',
+    repositories: [
+      { name: 'wedikcz/video', url: 'https://github.com/wedikcz/video' },
+      { name: 'wedikcz/Omniframe', url: 'https://github.com/wedikcz/Omniframe' },
+    ],
+    tools: FREE_OSINT_OPENGEN_TOOLKIT,
+  });
+});
+
+app.post('/v1/factory/osint-harvest', (req: Request, res: Response) => {
+  const targetQuery = typeof req.body?.targetQuery === 'string' ? req.body.targetQuery : '';
+  if (!targetQuery.trim()) {
+    return res.status(400).json({ error: 'Zadejte cílové téma nebo klíčové slovo (targetQuery).' });
+  }
+  const result = runOsintHarvestPipeline({
+    targetQuery,
+    sourceUrl: typeof req.body?.sourceUrl === 'string' ? req.body.sourceUrl : undefined,
+    platform: req.body?.platform,
+    durationSec: typeof req.body?.durationSec === 'number' ? req.body.durationSec : 15,
+  });
+  return res.json(result);
+});
+
+app.get('/v1/factory/osint-modules', (_req: Request, res: Response) => {
+  return res.json({
+    cost: 'ZDARMA (0 Kč)',
+    modules: OSINT_SCRAPER_MODULES,
+  });
+});
+
+app.post('/v1/factory/osint-scrape-live', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const validIds = new Set<OsintScraperModuleId>(OSINT_SCRAPER_MODULES.map((m) => m.id));
+    const modules = Array.isArray(body.modules)
+      ? body.modules.filter((m: unknown): m is OsintScraperModuleId => typeof m === 'string' && validIds.has(m as OsintScraperModuleId))
+      : undefined;
+    const geo: OsintGeoRegion =
+      body.geo === 'US' || body.geo === 'GLOBAL' ? body.geo : 'CZ';
+
+    const report = await runLiveOsintTrendScrape({
+      query: typeof body.query === 'string' ? body.query : undefined,
+      geo,
+      modules: modules && modules.length > 0 ? modules : undefined,
+      customUrl: typeof body.customUrl === 'string' ? body.customUrl : undefined,
+      platform: body.platform,
+      durationSec: typeof body.durationSec === 'number' ? body.durationSec : 15,
+      offlineDemo: Boolean(body.offlineDemo),
+    });
+
+    return res.json(report);
+  } catch (err: any) {
+    return res.status(500).json({ error: `Real-time OSINT scraping selhal: ${err?.message || 'neznámá chyba'}` });
+  }
+});
+
+app.get('/v1/factory/osint-trends/stream', async (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  const query = typeof req.query.query === 'string' ? req.query.query : 'AI video open source';
+  const geoParam = typeof req.query.geo === 'string' ? req.query.geo.toUpperCase() : 'CZ';
+  const geo: OsintGeoRegion = geoParam === 'US' || geoParam === 'GLOBAL' ? geoParam : 'CZ';
+  const offlineDemo = req.query.offlineDemo === '1' || req.query.offlineDemo === 'true';
+
+  let closed = false;
+
+  const pushSnapshot = async () => {
+    if (closed) return;
+    try {
+      const payload = await runLiveOsintTrendScrape({
+        query,
+        geo,
+        offlineDemo,
+      });
+      if (!closed) {
+        res.write(`event: osint_batch\ndata: ${JSON.stringify(payload)}\n\n`);
+      }
+    } catch {
+      if (!closed) {
+        res.write(`event: osint_tick\ndata: ${JSON.stringify({ ts: new Date().toISOString(), status: 'retrying' })}\n\n`);
+      }
+    }
+  };
+
+  await pushSnapshot();
+
+  const interval = setInterval(() => {
+    pushSnapshot();
+  }, 15000);
+
+  req.on('close', () => {
+    closed = true;
+    clearInterval(interval);
+  });
 });
 
 // 7b. SmartVideoOrchestrator: Trend Analysis & Automated MoviePy + FFmpeg (+faststart) Trigger
@@ -3590,10 +3711,19 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { maxAge: '1h' }));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distIndex)) {
+      app.use(express.static(distDir, { maxAge: '1h' }));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(distIndex);
+      });
+    } else {
+      app.get('*', (_req: Request, res: Response) => {
+        res.status(503).json({
+          error: 'Produkční build dist/index.html nebyl nalezen. Spusťte npm run build.',
+        });
+      });
+    }
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {

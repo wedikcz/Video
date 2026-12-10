@@ -430,6 +430,42 @@ export function generateOpenApi31Spec() {
           },
         },
       },
+      '/v1/factory/titancore/audit': {
+        get: {
+          summary: 'Kompletní audit všech TitanCore skriptů a generací (rychlost řeči ≤ 3.5 sl/s a YPP ≥ 92/100)',
+          responses: { '200': { description: 'Výsledek kontroly všech uložených i testovacích stopáží' } },
+        },
+      },
+      '/v1/factory/osint-toolkit': {
+        get: {
+          summary: 'Bezplatná (0 Kč) sada OSINT video nástrojů a open-source generátorů (wedikcz/video + wedikcz/Omniframe)',
+          responses: { '200': { description: 'Katalog nástrojů a CLI příkazů' } },
+        },
+      },
+      '/v1/factory/osint-harvest': {
+        post: {
+          summary: 'OSINT extrakce trendového briefu, hooků a časování scén pro Omniframe & TitanCore',
+          responses: { '200': { description: 'Extrahovaný OSINT brief s příkazy' } },
+        },
+      },
+      '/v1/factory/osint-modules': {
+        get: {
+          summary: 'Seznam modulárních real-time OSINT scraperů (Google Trends RSS, Reddit JSON, HN/GitHub, oEmbed)',
+          responses: { '200': { description: 'Konfigurace OSINT modulů (0 Kč)' } },
+        },
+      },
+      '/v1/factory/osint-scrape-live': {
+        post: {
+          summary: 'Spuštění paralelního real-time OSINT scrapingu trendů a skórování příležitostí pro bezplatné AI video',
+          responses: { '200': { description: 'Agregované živé OSINT trendy s prompty a seedy' } },
+        },
+      },
+      '/v1/factory/osint-trends/stream': {
+        get: {
+          summary: 'Server-Sent Events (SSE) stream živých OSINT trendů v reálném čase',
+          responses: { '200': { description: 'SSE proud osint_batch událostí' } },
+        },
+      },
       '/api/v1/assets': {
         get: {
           summary: 'Media Vault – seznam vygenerovaných videí a assetů',

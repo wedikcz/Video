@@ -365,10 +365,20 @@ function selectFreshHumorAngle(
 }
 
 function trimVoiceoverToPacing(text: string, durationSec: number, maxWps = 3.2): string {
-  const maxWords = Math.max(2, Math.floor(durationSec * maxWps));
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= maxWords) return text.trim();
-  const sliced = words.slice(0, maxWords).join(' ').replace(/[,;:-]+$/, '');
+  const safeMaxWps = Math.min(maxWps, MAX_PACING_WORDS_PER_SEC);
+  const maxWords = Math.max(1, Math.floor(durationSec * safeMaxWps));
+  const rawWords = text.trim().split(/\s+/).filter(Boolean);
+  let selected = rawWords.slice(0, maxWords);
+
+  // Mathematically guarantee countCzechWords(result) / durationSec <= MAX_PACING_WORDS_PER_SEC
+  while (
+    selected.length > 1 &&
+    countCzechWords(selected.join(' ')) / Math.max(0.1, durationSec) > safeMaxWps
+  ) {
+    selected = selected.slice(0, -1);
+  }
+
+  const sliced = selected.join(' ').replace(/[,;:-]+$/, '');
   return /[.!?]$/.test(sliced) ? sliced : `${sliced}.`;
 }
 
@@ -1004,3 +1014,104 @@ export async function runTitanCoreMadLipz(
     },
   };
 }
+
+export interface TitanCoreFleetAuditItem {
+  source: 'stored_asset' | 'synthetic_sweep';
+  assetId: string;
+  seriesName: string;
+  durationSec: number;
+  yppScore: number;
+  maxWordsPerSec: number;
+  passed: boolean;
+  issues: TitanCoreAuditIssue[];
+}
+
+export interface TitanCoreFleetAuditReport {
+  checkedAt: string;
+  maxAllowedWordsPerSec: number;
+  minAllowedYppScore: number;
+  totalChecked: number;
+  passedCount: number;
+  failedCount: number;
+  allPassed: boolean;
+  highestWordsPerSec: number;
+  lowestYppScore: number;
+  items: TitanCoreFleetAuditItem[];
+}
+
+export function auditAllTitanCoreAssets(): TitanCoreFleetAuditReport {
+  const items: TitanCoreFleetAuditItem[] = [];
+
+  for (const asset of db.factoryAssets) {
+    if (!asset.titanCoreManifest) continue;
+    const manifest = asset.titanCoreManifest;
+    const audit = auditAndDiagnose(manifest);
+    const maxWps = manifest.blocks.reduce((max, b) => {
+      const dur = Math.max(0.1, b.end_sec - b.start_sec);
+      const actualWps = roundSec(countCzechWords(b.voiceover_cz) / dur);
+      return Math.max(max, actualWps);
+    }, 0);
+
+    items.push({
+      source: 'stored_asset',
+      assetId: asset.id,
+      seriesName: manifest.series_name,
+      durationSec: manifest.target_duration_sec,
+      yppScore: manifest.ypp_score,
+      maxWordsPerSec: maxWps,
+      passed: audit.passed && maxWps <= MAX_PACING_WORDS_PER_SEC && manifest.ypp_score >= MIN_YPP_SCORE,
+      issues: audit.issues,
+    });
+  }
+
+  for (const dur of [10, 12, 15, 20, 25]) {
+    const sample = buildDeterministicMadLipzManifest(
+      {
+        input: {
+          visualDescription: `Kontrolní audit scény pro stopáž ${dur}s (MadLipz CZ + Omniframe)`,
+          durationSec: dur,
+          seriesName: `TitanCore Audit ${dur}s`,
+          episodeNumber: dur,
+        },
+        targetDurationSec: dur,
+        bannedHumorAngles: [],
+        iteration: 0,
+      },
+      'titancore-audit-sweep'
+    );
+    const audit = auditAndDiagnose(sample);
+    const maxWps = sample.blocks.reduce((max, b) => {
+      const bDur = Math.max(0.1, b.end_sec - b.start_sec);
+      return Math.max(max, roundSec(countCzechWords(b.voiceover_cz) / bDur));
+    }, 0);
+
+    items.push({
+      source: 'synthetic_sweep',
+      assetId: `sweep-${dur}s`,
+      seriesName: sample.series_name,
+      durationSec: sample.target_duration_sec,
+      yppScore: sample.ypp_score,
+      maxWordsPerSec: maxWps,
+      passed: audit.passed && maxWps <= MAX_PACING_WORDS_PER_SEC && sample.ypp_score >= MIN_YPP_SCORE,
+      issues: audit.issues,
+    });
+  }
+
+  const passedCount = items.filter((i) => i.passed).length;
+  const highestWordsPerSec = items.reduce((m, i) => Math.max(m, i.maxWordsPerSec), 0);
+  const lowestYppScore = items.reduce((m, i) => Math.min(m, i.yppScore), 100);
+
+  return {
+    checkedAt: new Date().toISOString(),
+    maxAllowedWordsPerSec: MAX_PACING_WORDS_PER_SEC,
+    minAllowedYppScore: MIN_YPP_SCORE,
+    totalChecked: items.length,
+    passedCount,
+    failedCount: items.length - passedCount,
+    allPassed: passedCount === items.length,
+    highestWordsPerSec,
+    lowestYppScore,
+    items,
+  };
+}
+

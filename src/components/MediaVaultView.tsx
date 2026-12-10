@@ -25,9 +25,13 @@ import {
   HardDrive,
   Clock,
   Hash,
+  ChevronDown,
+  Shield,
 } from 'lucide-react';
 import { FactoryAsset, TeamMember, VideoTemplateCategory } from '../types/nexus.ts';
 import { downloadVideoAsset, formatBytes, formatDuration } from '../utils/mediaDownload.ts';
+import { LazyImage, LazyVideo } from './LazyMedia.tsx';
+import { StatusPulseBadge } from './StatusPulseBadge.tsx';
 
 interface MediaVaultViewProps {
   assets: FactoryAsset[];
@@ -64,39 +68,8 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
   const [isRendering, setIsRendering] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [playerState, setPlayerState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [openMenuAssetId, setOpenMenuAssetId] = useState<string | null>(null);
   const persistentVideoRef = useRef<HTMLVideoElement>(null);
-  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
-  const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
-  const [previewFailedMap, setPreviewFailedMap] = useState<Record<string, boolean>>({});
-  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current) {
-        clearTimeout(hoverTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCardMouseEnter = (assetId: string) => {
-    setHoveredCardId(assetId);
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-    }
-    // Debounce preview activation (180ms) to avoid spamming network when skimming cards
-    hoverTimerRef.current = setTimeout(() => {
-      setActivePreviewId(assetId);
-    }, 180);
-  };
-
-  const handleCardMouseLeave = () => {
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-    setHoveredCardId(null);
-    setActivePreviewId(null);
-  };
 
   const canCreateVideos = !currentActor || currentActor.permissions.includes('create_edit_videos');
   const canPublish = !currentActor || currentActor.permissions.includes('publish_videos');
@@ -373,15 +346,15 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 flex flex-col items-center justify-center p-3 bg-black min-h-[280px] sm:min-h-[340px] relative">
-              <video
-                ref={persistentVideoRef}
+            <div className="flex-1 flex flex-col items-center justify-center p-3 bg-black nexus-media-stage min-h-[280px] sm:min-h-[340px] relative">
+              <LazyVideo
+                videoRef={persistentVideoRef}
                 key={activeAsset.id}
+                priority
                 data-testid="vault-persistent-player"
                 controls
                 loop
                 playsInline
-                preload="metadata"
                 poster={`${activeStreamUrl}?format=poster`}
                 src={activeStreamUrl}
                 aria-label={`Hlavní přehrávač: ${activeAsset.title}`}
@@ -391,7 +364,7 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                 className="w-full max-h-[360px] object-contain rounded bg-black"
               >
                 <source src={activeStreamUrl} type="video/mp4" />
-              </video>
+              </LazyVideo>
 
               {playerState === 'error' && (
                 <div className="mt-2 flex items-center gap-2 rounded border border-rose-500/40 bg-rose-950/60 px-3 py-1.5 font-mono text-[11px] text-rose-200">
@@ -434,9 +407,10 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                     {activeAsset.title}
                   </h2>
                 </div>
-                <span className="shrink-0 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
-                  {activeAsset.status || 'ready'}
-                </span>
+                <StatusPulseBadge
+                  status={activeAsset.renderStatus || activeAsset.status || 'ready'}
+                  label={activeAsset.status || 'ready'}
+                />
               </div>
 
               {activeAsset.prompt && (
@@ -499,21 +473,6 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                 </div>
                 <div className="text-zinc-400 truncate">
                   <span className="text-zinc-500">Download API:</span> {activeDownloadUrl}
-                </div>
-                <div className="text-zinc-400 flex items-center justify-between gap-1">
-                  <span className="truncate">
-                    <span className="text-zinc-500">Preview API:</span>{' '}
-                    <span className="text-cyan-400 font-mono">/api/v1/assets/{activeAsset.id}/preview</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePreviewId((prev) => (prev === activeAsset.id ? null : activeAsset.id));
-                    }}
-                    className="shrink-0 text-[10px] text-emerald-400 hover:text-emerald-300 font-bold underline"
-                  >
-                    {activePreviewId === activeAsset.id ? 'Vypnout náhled' : 'Vyzkoušet'}
-                  </button>
                 </div>
               </div>
 
@@ -754,73 +713,26 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                 key={asset.id}
                 data-testid="vault-video-card"
                 data-asset-id={asset.id}
-                onMouseEnter={() => handleCardMouseEnter(asset.id)}
-                onMouseLeave={handleCardMouseLeave}
-                className={`rounded-xl border bg-zinc-900/60 overflow-hidden transition-all duration-200 flex ${
+                className={`group rounded-xl border bg-zinc-900/60 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex ${
                   viewMode === 'list' ? 'flex-col md:flex-row' : 'flex-col'
                 } ${
                   isSelected || isFocused
                     ? 'border-emerald-400 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-950/30'
-                    : activePreviewId === asset.id
-                      ? 'border-emerald-500/60 ring-1 ring-emerald-500/30 shadow-md shadow-emerald-950/20'
-                      : 'border-zinc-800 hover:border-zinc-700'
+                    : 'border-zinc-800 hover:border-zinc-700'
                 }`}
               >
-                {/* Lightweight Poster Frame + Hover Transient Video Snippet Preview */}
+                {/* Lightweight Lazy-Loaded Poster Frame Preview */}
                 <div
-                  className={`relative bg-black overflow-hidden shrink-0 border-zinc-800 group/thumb ${
-                    viewMode === 'list' ? 'md:w-48 h-36 md:h-auto border-b md:border-b-0 md:border-r' : 'w-full h-36 sm:h-40 border-b'
+                  className={`relative bg-black nexus-media-stage overflow-hidden shrink-0 border-zinc-800 ${
+                    viewMode === 'list' ? 'md:w-44 h-32 md:h-auto border-b md:border-b-0 md:border-r' : 'w-full h-36 border-b'
                   }`}
                 >
-                  <img
-                    src={asset.posterUrl || `/api/v1/assets/${asset.id}/stream?format=poster`}
+                  <LazyImage
+                    src={`/api/v1/assets/${asset.id}/stream?format=poster`}
                     alt={`Náhled videa ${asset.title}`}
-                    loading="lazy"
-                    className={`w-full h-full object-cover transition-opacity duration-300 ${
-                      activePreviewId === asset.id && !previewFailedMap[asset.id] ? 'opacity-30' : 'opacity-90'
-                    }`}
+                    className="w-full h-full object-cover opacity-90 group-hover:scale-[1.03] transition-transform duration-300"
                   />
-
-                  {/* Transient Video Snippet Overlay on Hover */}
-                  {activePreviewId === asset.id && !previewFailedMap[asset.id] && (
-                    <div className="absolute inset-0 z-10 bg-black flex items-center justify-center">
-                      <video
-                        data-testid={`vault-hover-preview-video-${asset.id}`}
-                        src={asset.previewUrl || `/v1/preview/${asset.id}`}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="auto"
-                        aria-label={`Živý náhled videa ${asset.title}`}
-                        className="w-full h-full object-cover"
-                        onError={() => {
-                          setPreviewFailedMap((prev) => ({ ...prev, [asset.id]: true }));
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {/* Live Preview Indicator or Hover Cue */}
-                  {activePreviewId === asset.id && !previewFailedMap[asset.id] ? (
-                    <span
-                      data-testid={`preview-badge-${asset.id}`}
-                      className="absolute top-2 left-2 z-20 flex items-center gap-1.5 rounded-full bg-black/85 border border-emerald-500/70 px-2 py-0.5 font-mono text-[9px] text-emerald-400 font-bold backdrop-blur-md shadow-lg shadow-emerald-950/50"
-                    >
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-                      </span>
-                      <span>HOVER PREVIEW</span>
-                    </span>
-                  ) : (
-                    <span className="absolute top-2 left-2 z-10 flex items-center gap-1 rounded bg-black/70 border border-zinc-800/80 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400 opacity-0 group-hover/thumb:opacity-100 transition-opacity duration-200">
-                      <Play className="h-2 w-2 text-zinc-400 fill-zinc-400" />
-                      <span>Hover náhled</span>
-                    </span>
-                  )}
-
-                  <span className="absolute bottom-2 right-2 z-20 rounded bg-black/80 border border-zinc-700 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200 tabular-nums">
+                  <span className="absolute bottom-2 right-2 rounded bg-black/80 border border-zinc-700 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200 tabular-nums">
                     {aspect} · {formatDuration(asset.durationSec || 6)}
                   </span>
                 </div>
@@ -832,9 +744,10 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                       <h3 className="font-sans text-sm font-bold text-white leading-snug line-clamp-2">
                         {asset.title}
                       </h3>
-                      <span className="shrink-0 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] text-emerald-400 uppercase">
-                        {asset.dryRun ? 'DRY-RUN' : asset.status || 'ready'}
-                      </span>
+                      <StatusPulseBadge
+                        status={asset.renderStatus || asset.status || 'ready'}
+                        label={asset.dryRun ? 'DRY-RUN' : asset.status || 'ready'}
+                      />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400 tabular-nums">
@@ -852,76 +765,112 @@ export const MediaVaultView: React.FC<MediaVaultViewProps> = ({
                     )}
                   </div>
 
-                  {/* Primary Action Row */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-800/80">
-                    <button
-                      type="button"
-                      data-testid={`vault-play-${asset.id}`}
-                      onClick={() => handleSelectAndPlay(asset)}
-                      className={`flex items-center gap-1 rounded px-2.5 py-1.5 font-bold transition ${
-                        isSelected
-                          ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                          : 'bg-zinc-800 text-white hover:bg-zinc-700'
-                      }`}
-                    >
-                      <Play className="h-3 w-3 fill-current" />
-                      <span>{isSelected ? 'Aktivní' : 'Přehrát'}</span>
-                    </button>
+                  {/* Primary Action Row + Smooth Animated Card Menu Toggle */}
+                  <div className="space-y-2 pt-2 border-t border-zinc-800/80">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid={`vault-play-${asset.id}`}
+                        onClick={() => handleSelectAndPlay(asset)}
+                        className={`flex items-center gap-1 rounded px-2.5 py-1.5 font-bold transition ${
+                          isSelected
+                            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                            : 'bg-zinc-800 text-white hover:bg-zinc-700'
+                        }`}
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>{isSelected ? 'Aktivní' : 'Přehrát'}</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid={`vault-preview-toggle-${asset.id}`}
-                      onClick={() => {
-                        setActivePreviewId((prev) => (prev === asset.id ? null : asset.id));
-                      }}
-                      className={`flex items-center gap-1 rounded px-2 py-1.5 text-[11px] transition ${
-                        activePreviewId === asset.id
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
-                      }`}
-                      title="Zobrazit nebo skrýt transient video náhled"
-                    >
-                      <Film className="h-3 w-3 text-emerald-400" />
-                      <span>{activePreviewId === asset.id ? 'Náhled aktivní' : 'Náhled'}</span>
-                    </button>
+                      <button
+                        type="button"
+                        data-testid={`vault-download-${asset.id}`}
+                        disabled={downloadingId === asset.id}
+                        onClick={() => handleDownload(asset)}
+                        className="flex items-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 font-bold text-black hover:bg-emerald-400 disabled:opacity-50 transition"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{downloadingId === asset.id ? 'Stahuji...' : 'Stáhnout MP4'}</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      data-testid={`vault-download-${asset.id}`}
-                      disabled={downloadingId === asset.id}
-                      onClick={() => handleDownload(asset)}
-                      className="flex items-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 font-bold text-black hover:bg-emerald-400 disabled:opacity-50 transition"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>{downloadingId === asset.id ? 'Stahuji...' : 'Stáhnout MP4'}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyStreamLink(asset)}
+                        className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-zinc-300 hover:text-white hover:border-zinc-600 transition"
+                      >
+                        {copiedId === asset.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            <span className="text-emerald-400">Zkopírováno</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Odkaz</span>
+                          </>
+                        )}
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCopyStreamLink(asset)}
-                      className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-zinc-300 hover:text-white hover:border-zinc-600 transition"
-                    >
-                      {copiedId === asset.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span className="text-emerald-400">Zkopírováno</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Odkaz</span>
-                        </>
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        data-testid={`vault-card-menu-toggle-${asset.id}`}
+                        aria-expanded={openMenuAssetId === asset.id}
+                        onClick={() =>
+                          setOpenMenuAssetId((prev) => (prev === asset.id ? null : asset.id))
+                        }
+                        className="ml-auto flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-zinc-300 hover:text-cyan-300 hover:border-cyan-500/40 transition"
+                      >
+                        <span>Menu</span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                            openMenuAssetId === asset.id ? 'rotate-180 text-cyan-400' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setInspectedAsset(asset)}
-                      className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-zinc-300 hover:text-cyan-300 hover:border-cyan-500/40 transition"
+                    {/* Smooth Expandable Card Action Drawer */}
+                    <div
+                      className="nexus-card-menu"
+                      data-open={openMenuAssetId === asset.id ? 'true' : 'false'}
+                      data-testid={`vault-card-menu-${asset.id}`}
                     >
-                      <Code2 className="h-3.5 w-3.5" />
-                      <span>MoviePy</span>
-                    </button>
+                      <div>
+                        <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedAsset(asset)}
+                            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300 hover:text-cyan-300 hover:border-cyan-500/40 transition"
+                          >
+                            <Code2 className="h-3.5 w-3.5" />
+                            <span>MoviePy &amp; Scénář</span>
+                          </button>
+                          {onOpenPublish && (
+                            <button
+                              type="button"
+                              disabled={!canPublish}
+                              onClick={() =>
+                                onOpenPublish(
+                                  asset.title,
+                                  aspect === '16:9' ? '16:9' : '9:16',
+                                  asset.videoStoryboard?.templateCategory || 'viral_hook'
+                                )
+                              }
+                              className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition"
+                            >
+                              <Share2 className="h-3.5 w-3.5" />
+                              <span>Publikovat</span>
+                            </button>
+                          )}
+                          {asset.yppScore && (
+                            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-emerald-300">
+                              <Shield className="h-3 w-3" />
+                              <span>YPP {asset.yppScore}/100</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </article>

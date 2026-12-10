@@ -38,6 +38,8 @@ import {
   List,
   Eye,
   Wand2,
+  Globe,
+  ChevronDown,
 } from 'lucide-react';
 import {
   FactoryAsset,
@@ -64,7 +66,10 @@ import { StructuredPromptBuilder } from './StructuredPromptBuilder.tsx';
 import { MonetizationCheatsheetsPanel } from './MonetizationCheatsheetsPanel.tsx';
 import { AssetReviewModal } from './AssetReviewModal.tsx';
 import { BatchQueuePanel } from './BatchQueuePanel.tsx';
-import { VideoFactoryPanel } from './VideoFactoryPanel.tsx';
+import { VideoFactoryPanel, TitanCoreSeedInput } from './VideoFactoryPanel.tsx';
+import { OsintOpenGenPanel } from './OsintOpenGenPanel.tsx';
+import { LazyVideo } from './LazyMedia.tsx';
+import { StatusPulseBadge } from './StatusPulseBadge.tsx';
 import {
   CAMERA_MOTION_LABELS,
   LIGHTING_LABELS,
@@ -174,7 +179,9 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // OpenGen.ai/cs & Local Zero-API Structured Text-to-Video State
-  const [studioMode, setStudioMode] = useState<'opengen' | 'moviepy' | 'titancore'>('opengen');
+  const [studioMode, setStudioMode] = useState<'opengen' | 'moviepy' | 'titancore' | 'osint'>('opengen');
+  const [titanCoreSeed, setTitanCoreSeed] = useState<TitanCoreSeedInput | null>(null);
+  const [openLibraryCardId, setOpenLibraryCardId] = useState<string | null>(null);
   const [openGenModels, setOpenGenModels] = useState<OpenGenModelSpec[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('nexus-local-director');
   const [openGenMode, setOpenGenMode] = useState<'text_to_video' | 'image_to_video' | 'video_to_video'>('text_to_video');
@@ -1098,18 +1105,41 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
     }
   };
 
-  const handleOpenGenGenerate = async () => {
-    if (!topic.trim() || isGenerating) return;
+  const handleOpenGenGenerate = async (overrides?: { promptText?: string; modelId?: string }) => {
+    const cleanOverrides =
+      overrides && typeof overrides === 'object' && !('nativeEvent' in overrides)
+        ? overrides
+        : undefined;
+    const effectivePrompt =
+      typeof cleanOverrides?.promptText === 'string' && cleanOverrides.promptText.trim()
+        ? cleanOverrides.promptText
+        : topic;
+    const effectiveModelId =
+      typeof cleanOverrides?.modelId === 'string' && cleanOverrides.modelId.trim()
+        ? cleanOverrides.modelId
+        : selectedModelId;
+
+    if (!effectivePrompt.trim() || isGenerating) return;
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    if (cleanOverrides?.promptText) {
+      setTopic(effectivePrompt);
+    }
+    if (cleanOverrides?.modelId) {
+      setSelectedModelId(effectiveModelId);
+    }
+    if (cleanOverrides) {
+      setStudioMode('opengen');
+    }
 
     setIsGenerating(true);
     setErrorMsg(null);
     setRenderProgress(null);
     setPreviewMode('canvas');
 
-    const activeModel = openGenModels.find((m) => m.id === selectedModelId) || openGenModels[0];
+    const activeModel = openGenModels.find((m) => m.id === effectiveModelId) || openGenModels[0];
     const cost = activeModel ? activeModel.creditCost : 0;
 
     if (cost > 0 && creditsState.available < cost) {
@@ -1121,28 +1151,42 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
       return;
     }
 
+    const baseStructuredPrompt = cleanOverrides?.promptText
+      ? parseStructuredPromptFromText(effectivePrompt, {
+          aspectRatio: format,
+          cameraMotion,
+          motionIntensity,
+          fps: fps === 24 || fps === 60 ? fps : 30,
+          negativePrompt,
+        })
+      : structuredPrompt;
+
     const syncedStructuredPrompt: StructuredVideoPrompt = {
-      ...structuredPrompt,
-      rawPrompt: topic,
+      ...baseStructuredPrompt,
+      rawPrompt: effectivePrompt,
       aspectRatio: format,
       fps: fps === 24 || fps === 60 ? fps : 30,
       camera: {
-        ...structuredPrompt.camera,
+        ...baseStructuredPrompt.camera,
         primaryMotion: cameraMotion,
         motionIntensity,
       },
       style: {
-        ...structuredPrompt.style,
+        ...baseStructuredPrompt.style,
         negativePrompt,
       },
     };
 
+    if (cleanOverrides?.promptText) {
+      setStructuredPrompt(syncedStructuredPrompt);
+    }
+
     try {
       const result = await smartVideoOrchestrator.generateOpenGenVideo(
         {
-          modelId: selectedModelId,
+          modelId: effectiveModelId,
           mode: openGenMode,
-          prompt: topic,
+          prompt: effectivePrompt,
           negativePrompt: negativePrompt || undefined,
           aspectRatio: format,
           durationSec: Math.min(
@@ -1571,6 +1615,19 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
               <Wand2 className="h-3.5 w-3.5" />
               <span>TitanCore YPP</span>
             </button>
+            <button
+              type="button"
+              data-testid="studio-mode-osint-btn"
+              onClick={() => setStudioMode('osint')}
+              className={`flex items-center gap-1.5 rounded px-3 py-1 font-bold whitespace-nowrap transition ${
+                studioMode === 'osint'
+                  ? 'bg-emerald-400 text-black shadow-md'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>OSINT &amp; Omniframe (0 Kč)</span>
+            </button>
           </div>
 
           {/* OpenGen Credits Meter & Top-Up Button */}
@@ -1688,7 +1745,47 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
           assets={assets}
           onRefreshAssets={onRefreshAssets}
           currentActor={currentActor}
+          initialSeed={titanCoreSeed}
           onOpenPublish={onOpenPublish}
+        />
+      )}
+
+      {/* 100% FREE OSINT & OPEN-WEIGHTS GENERATIVE VIDEO ARSENAL (wedikcz/video + Omniframe) */}
+      {studioMode === 'osint' && (
+        <OsintOpenGenPanel
+          onApplyToOpenGen={(promptText, modelId) => {
+            setTopic(promptText);
+            setStructuredPrompt(
+              parseStructuredPromptFromText(promptText, {
+                aspectRatio: format,
+                cameraMotion,
+                motionIntensity,
+                fps: fps === 24 || fps === 60 ? fps : 30,
+                negativePrompt,
+              })
+            );
+            setSelectedModelId(modelId || 'wedikcz-omniframe');
+            setStudioMode('opengen');
+            setTemplateSuccessMsg(
+              `OSINT prompt & engine ${modelId || 'wedikcz/Omniframe'} (0 Kč) načten do OpenGen Studio.`
+            );
+          }}
+          onApplyToTitanCore={(series, visualDesc, dur, humorStyle) => {
+            setTitanCoreSeed({
+              seriesName: series,
+              visualDescription: visualDesc,
+              durationSec: dur,
+              humorStyle,
+              nonce: Date.now(),
+            });
+            setStudioMode('titancore');
+          }}
+          onGenerateFreeVideoNow={(promptText, modelId) => {
+            setTemplateSuccessMsg(
+              `Live OSINT signál předán do bezplatného renderu (${modelId}, 0 kreditů).`
+            );
+            handleOpenGenGenerate({ promptText, modelId });
+          }}
         />
       )}
 
@@ -1705,7 +1802,16 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                 REŽIM GENEROVÁNÍ ({openGenModels.length > 0 ? openGenModels.length : 11}) · LOKÁLNÍ REŽISÉR BEZ API &amp; MODELY
               </span>
             </div>
-            <div className="flex items-center gap-2 text-zinc-400 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 text-zinc-400 text-[11px]">
+              <button
+                type="button"
+                data-testid="opengen-jump-osint-btn"
+                onClick={() => setStudioMode('osint')}
+                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+              >
+                <Globe className="h-3 w-3" />
+                <span>Live OSINT Trendy (0 Kč)</span>
+              </button>
               <span>Aktivní engine:</span>
               <span className="font-bold text-cyan-300">
                 {openGenModels.find((m) => m.id === selectedModelId)?.name || 'Lokální Chytrý Režisér (Bez API)'}
@@ -1868,32 +1974,42 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                   {cloudModels.map((model) => {
                     const isSelected = model.id === selectedModelId;
+                    const isFree = model.creditCost === 0;
                     return (
                       <button
                         key={model.id}
                         type="button"
+                        data-testid={`model-card-${model.id}`}
                         onClick={() => setSelectedModelId(model.id)}
-                        className={`text-left rounded-lg border p-3 transition flex flex-col justify-between ${
+                        className={`text-left rounded-lg border p-3 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${
                           isSelected
-                            ? 'border-cyan-400 bg-cyan-950/40 shadow-lg shadow-cyan-950/50 ring-1 ring-cyan-400/50'
+                            ? isFree
+                              ? 'border-emerald-400 bg-emerald-950/40 shadow-lg shadow-emerald-950/50 ring-1 ring-emerald-400/50'
+                              : 'border-cyan-400 bg-cyan-950/40 shadow-lg shadow-cyan-950/50 ring-1 ring-cyan-400/50'
+                            : isFree
+                            ? 'border-emerald-500/35 bg-zinc-950 hover:border-emerald-400/70'
                             : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700'
                         }`}
                       >
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-1.5">
                             <span className="font-bold text-white text-xs truncate">{model.name}</span>
-                            <span className="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.2 text-[9px] font-bold text-cyan-300 shrink-0">
-                              {model.badge || 'PRO'}
-                            </span>
+                            {isFree ? (
+                              <StatusPulseBadge status="free" label={model.badge || '0 KČ'} />
+                            ) : (
+                              <span className="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.2 text-[9px] font-bold text-cyan-300 shrink-0">
+                                {model.badge || 'PRO'}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[10px] text-zinc-400 flex items-center justify-between">
-                            <span className="truncate">{model.provider}</span>
+                          <div className="text-[10px] text-zinc-400 flex items-center justify-between gap-2">
+                            <span className="truncate min-w-0">{model.provider}</span>
                             <span
                               className={`font-bold shrink-0 ${
-                                model.creditCost === 0 ? 'text-emerald-400' : 'text-amber-400'
+                                isFree ? 'text-emerald-400' : 'text-amber-400'
                               }`}
                             >
-                              {model.creditCost === 0 ? '0 kreditů (Zdarma)' : `${model.creditCost} kreditů`}
+                              {isFree ? '0 kreditů (Zdarma)' : `${model.creditCost} kreditů`}
                             </span>
                           </div>
                           <p className="text-[10px] text-zinc-400 line-clamp-2 leading-relaxed">
@@ -2054,7 +2170,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                       type="button"
                       data-testid="opengen-generate-btn"
                       disabled={!canCreateVideos || isGenerating || !topic.trim()}
-                      onClick={handleOpenGenGenerate}
+                      onClick={() => handleOpenGenGenerate()}
                       className="flex items-center justify-center gap-2 rounded bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-2.5 font-mono text-xs font-bold text-black hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0 shadow-lg shadow-cyan-950/40 whitespace-nowrap"
                     >
                       {isGenerating ? (
@@ -2268,7 +2384,7 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
       )}
 
       {/* SmartVideoOrchestrator: Trend Analysis & Autonomous MoviePy + FFmpeg (+faststart) Pipeline */}
-      {studioMode !== 'titancore' && (
+      {(studioMode === 'opengen' || studioMode === 'moviepy') && (
       <>
       <div
         className="rounded-lg border border-cyan-500/30 bg-zinc-900/70 p-4 space-y-3 font-mono text-xs"
@@ -2601,12 +2717,11 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                     : 'w-full max-w-[480px] h-[270px]'
                 }`}
               >
-                <video
+                <LazyVideo
                   key={currentVideoAsset.id}
+                  priority
                   data-testid="factory-video-player"
                   controls
-                  playsInline
-                  preload="metadata"
                   poster={
                     currentVideoAsset.posterUrl ||
                     `/api/v1/assets/${currentVideoAsset.id}/stream?format=poster`
@@ -2931,56 +3046,101 @@ export const FactoryView: React.FC<FactoryViewProps> = ({
                     : 'space-y-3'
                 }`}
               >
-                {assets.map((asset) => (
-                  <div
-                    key={asset.id}
-                    className={`rounded-lg border border-zinc-800 bg-zinc-900/40 flex flex-col justify-between transition hover:border-zinc-700 ${
-                      gallerySize === 'mini' ? 'p-2 space-y-1.5 text-[11px]' : 'p-4 space-y-2'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-bold text-white truncate text-xs sm:text-sm">
-                          {asset.title}
-                        </span>
-                        <span className="text-[10px] uppercase text-emerald-400 shrink-0">
-                          {asset.line}
-                        </span>
+                {assets.map((asset) => {
+                  const isMenuOpen = openLibraryCardId === asset.id;
+                  const assetPulseStatus = asset.renderStatus || asset.status || 'ready';
+                  return (
+                    <div
+                      key={asset.id}
+                      className={`rounded-lg border border-zinc-800 bg-zinc-900/40 flex flex-col justify-between transition-all duration-200 hover:border-emerald-500/40 ${
+                        gallerySize === 'mini' ? 'p-2 space-y-1.5 text-[11px]' : 'p-4 space-y-2'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-bold text-white truncate text-xs sm:text-sm">
+                            {asset.title}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <StatusPulseBadge status={assetPulseStatus} />
+                            <span className="text-[10px] uppercase text-emerald-400">
+                              {asset.line}
+                            </span>
+                          </div>
+                        </div>
+                        {gallerySize !== 'mini' && (
+                          <p className="text-zinc-300 whitespace-pre-wrap text-xs mt-1 line-clamp-3">
+                            {asset.body}
+                          </p>
+                        )}
                       </div>
-                      {gallerySize !== 'mini' && (
-                        <p className="text-zinc-300 whitespace-pre-wrap text-xs mt-1 line-clamp-3">
-                          {asset.body}
-                        </p>
-                      )}
-                    </div>
 
-                    <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-2 border-t border-zinc-800/60 mt-2">
-                      <span className="truncate max-w-[120px]">{asset.meta}</span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          data-testid={`review-asset-btn-${asset.id}`}
-                          onClick={() => setReviewModalAsset(asset)}
-                          className="flex items-center gap-1 rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-cyan-300 hover:bg-cyan-500/25 whitespace-nowrap transition"
-                        >
-                          <Eye className="h-3 w-3" />
-                          <span>Náhled</span>
-                        </button>
-                        {asset.line === 'video' && (
+                      <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-2 border-t border-zinc-800/60 mt-2">
+                        <span className="truncate max-w-[120px]">{asset.meta}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => downloadVideoAsset(asset)}
-                            className="flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-emerald-300 hover:bg-emerald-500/25"
+                            data-testid={`review-asset-btn-${asset.id}`}
+                            onClick={() => setReviewModalAsset(asset)}
+                            className="flex items-center gap-1 rounded bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-cyan-300 hover:bg-cyan-500/25 whitespace-nowrap transition"
                           >
-                            <Download className="h-3 w-3" />
-                            <span>MP4</span>
+                            <Eye className="h-3 w-3" />
+                            <span>Náhled</span>
                           </button>
-                        )}
-                        <span>{new Date(asset.createdAt).toLocaleDateString()}</span>
+                          <button
+                            type="button"
+                            data-testid={`factory-card-menu-toggle-${asset.id}`}
+                            aria-expanded={isMenuOpen}
+                            onClick={() => setOpenLibraryCardId(isMenuOpen ? null : asset.id)}
+                            className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-zinc-300 hover:border-emerald-400 transition"
+                          >
+                            <span>Menu</span>
+                            <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${isMenuOpen ? 'rotate-180' : ''}`} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="nexus-card-menu" data-open={isMenuOpen ? 'true' : 'false'}>
+                        <div>
+                          <div className="pt-2 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {asset.line === 'video' && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadVideoAsset(asset)}
+                                  className="flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 text-emerald-300 hover:bg-emerald-500/25 transition"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  <span>Stáhnout MP4</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleLoadAssetIntoEditor(asset)}
+                                className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-200 hover:border-cyan-400 transition"
+                              >
+                                <Wand2 className="h-3 w-3" />
+                                <span>Načíst do editoru</span>
+                              </button>
+                              {onOpenPublish && (
+                                <button
+                                  type="button"
+                                  disabled={!canPublish}
+                                  onClick={() => handlePublishReviewedAsset(asset)}
+                                  className="flex items-center gap-1 rounded bg-emerald-500 px-2 py-1 font-bold text-black hover:bg-emerald-400 disabled:opacity-40 transition"
+                                >
+                                  <Share2 className="h-3 w-3" />
+                                  <span>Publikovat</span>
+                                </button>
+                              )}
+                            </div>
+                            <span className="text-zinc-500">{new Date(asset.createdAt).toLocaleDateString()}</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

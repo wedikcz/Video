@@ -1,18 +1,80 @@
 <!doctype html>
-<html lang="en">
+<html lang="cs" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NEXUS X OS - Autonomní Video & AI Studio</title>
-    <meta name="description" content="All-in-one autonomní agentní operační systém a YouTube video factory s vlastním runtime, LangGraph a MoviePy integrací." />
-    <meta property="og:title" content="NEXUS X OS - Autonomní Video & AI Studio" />
-    <meta property="og:description" content="All-in-one autonomní agentní operační systém a YouTube video factory s vlastním runtime, LangGraph a MoviePy integrací." />
+    <title>NEXUS X OS – AI Video Studio, TitanCore &amp; Omniframe</title>
+    <meta
+      name="description"
+      content="All-in-one bezplatná AI video továrna s OSINT nástroji, MoviePy 2.x, TitanCore YPP a Omniframe kompozitorem pro YouTube Shorts a Reels."
+    />
+    <meta
+      name="keywords"
+      content="AI video generator zdarma, OSINT video tools, wedikcz video, Omniframe, MoviePy 2.x, YouTube Shorts, TitanCore YPP, Open Generative AI"
+    />
+    <meta name="author" content="NEXUS X OS / wedikcz" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#090a0f" />
+
+    <!-- OpenGraph Social Cards -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NEXUS X OS" />
+    <meta property="og:locale" content="cs_CZ" />
+    <meta property="og:title" content="NEXUS X OS – AI Video Studio, TitanCore &amp; Omniframe" />
+    <meta
+      property="og:description"
+      content="All-in-one bezplatná AI video továrna s OSINT nástroji, MoviePy 2.x, TitanCore YPP a Omniframe kompozitorem pro YouTube Shorts a Reels."
+    />
+    <meta property="og:see_also" content="https://github.com/wedikcz/video" />
+    <meta property="og:see_also" content="https://github.com/wedikcz/Omniframe" />
+
+    <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NEXUS X OS – AI Video Studio, TitanCore &amp; Omniframe" />
+    <meta
+      name="twitter:description"
+      content="Bezplatné AI video studio s OSINT extrakcí, open-weights modely, TitanCore YPP auditem a MoviePy 2.x pipeline."
+    />
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "NEXUS X OS",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "All",
+        "description": "All-in-one bezplatná AI video továrna s OSINT nástroji, MoviePy 2.x, TitanCore YPP a Omniframe kompozitorem.",
+        "sameAs": [
+          "https://github.com/wedikcz/video",
+          "https://github.com/wedikcz/Omniframe"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "CZK"
+        }
+      }
+    </script>
+
+    <!-- Prevent theme flash on initial load -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('nexus-theme');
+          var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          root.classList.toggle('dark', theme === 'dark');
+          root.classList.toggle('light', theme === 'light');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#090a0f');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

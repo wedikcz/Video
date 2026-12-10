@@ -26,6 +26,8 @@ import {
   Sparkles,
   MessageSquareMore,
   Cloud,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { SystemPerformance, TeamMember, WorkspaceAccount } from '../types/nexus.ts';
 
@@ -52,6 +54,8 @@ interface NavbarProps {
   activeAgentsCount: number;
   activeAccount?: WorkspaceAccount;
   currentActor?: TeamMember;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -65,6 +69,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNotebookLM,
   activeAccount,
   currentActor,
+  theme,
+  onToggleTheme,
 }) => {
   const [performance, setPerformance] = useState<SystemPerformance | null>(null);
   const [perfHistory, setPerfHistory] = useState<Array<{ cpu: number; mem: number }>>([]);
@@ -139,11 +145,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Center: Primary Navigation Tabs */}
-        <nav aria-label="Hlavní navigace" className="flex items-center gap-0.5 overflow-x-auto py-1">
+        <nav aria-label="Hlavní navigace" className="flex min-w-0 items-center gap-0.5 overflow-x-auto py-1">
           <button
             type="button"
             onClick={() => setActiveTab('chat')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'chat'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -156,7 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('agents')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'agents'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -169,7 +175,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('revenue')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'revenue'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -182,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('factory')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'factory'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -196,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             data-testid="nav-tab-infra"
             onClick={() => setActiveTab('infra')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'infra'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -210,7 +216,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             data-testid="nav-tab-vault"
             onClick={() => setActiveTab('vault')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'vault'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -224,7 +230,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             data-testid="nav-tab-comments"
             onClick={() => setActiveTab('comments')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'comments'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -237,7 +243,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('analytics')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'analytics'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -250,7 +256,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('accounts')}
-            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-mono whitespace-nowrap shrink-0 transition-colors ${
+            className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'accounts'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900 border border-transparent'
@@ -359,6 +365,23 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <FileCode2 className="h-3.5 w-3.5 text-amber-400" />
             <span>API 3.1</span>
+          </button>
+
+          {/* Dark / Light Mode Toggle (persisted in localStorage) */}
+          <button
+            type="button"
+            data-testid="theme-toggle-btn"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Přepnout na světlý režim' : 'Přepnout na tmavý režim'}
+            title={theme === 'dark' ? 'Přepnout na Light Mode' : 'Přepnout na Dark Mode'}
+            className="flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] font-mono text-zinc-300 hover:text-white border border-zinc-800 hover:border-cyan-500/40 whitespace-nowrap shrink-0 transition"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-cyan-400" />
+            )}
+            <span className="hidden 2xl:inline">{theme === 'dark' ? 'Dark' : 'Light'}</span>
           </button>
 
           {/* Emergency Pause (Kill Switch) */}

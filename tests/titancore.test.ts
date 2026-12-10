@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { AddressInfo } from 'node:net';
 import {
+  auditAllTitanCoreAssets,
   auditAndDiagnose,
   buildAssetBridge,
   buildNextCommands,
@@ -284,3 +285,80 @@ test('TitanCore Test 3: POST /v1/factory/generations persists manifest to ./tmp/
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('TitanCore Test 4: Fleet Audit enforces <= 3.5 words/sec and YPP >= 92 across all manifests & 10-25s sweep', async () => {
+  const localReport = auditAllTitanCoreAssets();
+  assert.equal(localReport.allPassed, true);
+  assert.ok(localReport.totalChecked >= 5);
+  assert.ok(
+    localReport.highestWordsPerSec <= 3.5,
+    `Expected highestWordsPerSec <= 3.5, got ${localReport.highestWordsPerSec}`
+  );
+  assert.ok(
+    localReport.lowestYppScore >= 92,
+    `Expected lowestYppScore >= 92, got ${localReport.lowestYppScore}`
+  );
+
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const res = await fetch(`${baseUrl}/v1/factory/titancore/audit`);
+    assert.equal(res.status, 200);
+    const report = (await res.json()) as any;
+    assert.equal(report.allPassed, true);
+    assert.ok(report.highestWordsPerSec <= 3.5);
+    assert.ok(report.lowestYppScore >= 92);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('TitanCore Test 5: Free (0 Kc) OSINT & OpenGen Arsenal (wedikcz/video + Omniframe + free OpenGen models)', async () => {
+  const server = app.listen(0);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const toolkitRes = await fetch(`${baseUrl}/v1/factory/osint-toolkit`);
+    assert.equal(toolkitRes.status, 200);
+    const toolkit = (await toolkitRes.json()) as any;
+    assert.equal(toolkit.cost, 'ZDARMA (0 Kč)');
+    assert.ok(Array.isArray(toolkit.tools) && toolkit.tools.length >= 10);
+    assert.ok(toolkit.tools.every((t: any) => t.cost === 'ZDARMA (0 Kč)'));
+    assert.ok(toolkit.tools.some((t: any) => String(t.repoUrl).includes('wedikcz/video')));
+    assert.ok(toolkit.tools.some((t: any) => String(t.repoUrl).includes('wedikcz/Omniframe')));
+
+    const harvestRes = await fetch(`${baseUrl}/v1/factory/osint-harvest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetQuery: 'AI video zdarma bez vodoznaku',
+        sourceUrl: 'https://github.com/wedikcz/Omniframe',
+        platform: 'YouTube Shorts',
+        durationSec: 15,
+      }),
+    });
+    assert.equal(harvestRes.status, 200);
+    const harvest = (await harvestRes.json()) as any;
+    assert.ok(harvest.omniframePrompt && harvest.omniframePrompt.length > 20);
+    assert.ok(Array.isArray(harvest.sceneCuts) && harvest.sceneCuts.length === 4);
+    assert.equal(harvest.titanCoreSeed.durationSec, 15);
+
+    const modelsRes = await fetch(`${baseUrl}/api/v1/opengen/models`);
+    assert.equal(modelsRes.status, 200);
+    const catalog = (await modelsRes.json()) as any;
+    const omniframe = catalog.models.find((m: any) => m.id === 'wedikcz-omniframe');
+    const wedikVideo = catalog.models.find((m: any) => m.id === 'wedikcz-video-titancore');
+    assert.ok(omniframe && omniframe.creditCost === 0, 'wedikcz-omniframe must be 0 credits');
+    assert.ok(wedikVideo && wedikVideo.creditCost === 0, 'wedikcz-video-titancore must be 0 credits');
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+

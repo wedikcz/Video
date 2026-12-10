@@ -5,8 +5,10 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   Download,
@@ -31,13 +33,25 @@ import {
   TitanCoreManifest,
   VideoTemplateCategory,
 } from '../types/nexus.ts';
+import type { TitanCoreFleetAuditReport } from '../engines/titancore_madlipz.ts';
 import { copyTextSafely } from '../utils/clipboard.ts';
 import { downloadVideoAsset } from '../utils/mediaDownload.ts';
+import { LazyVideo } from './LazyMedia.tsx';
+import { StatusPulseBadge } from './StatusPulseBadge.tsx';
+
+export interface TitanCoreSeedInput {
+  seriesName: string;
+  visualDescription: string;
+  durationSec: number;
+  humorStyle?: string;
+  nonce?: number;
+}
 
 interface VideoFactoryPanelProps {
   assets: FactoryAsset[];
   onRefreshAssets: () => void;
   currentActor?: TeamMember;
+  initialSeed?: TitanCoreSeedInput | null;
   onOpenPublish?: (
     videoTitle?: string,
     format?: '9:16' | '16:9',
@@ -88,15 +102,17 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
   assets,
   onRefreshAssets,
   currentActor,
+  initialSeed,
   onOpenPublish,
 }) => {
   const [visualDescription, setVisualDescription] = useState(
-    'Kočka v open-space kanceláři zírá na prázdnou misku při pondělní poradě managementu'
+    initialSeed?.visualDescription ||
+      'Kočka v open-space kanceláři zírá na prázdnou misku při pondělní poradě managementu'
   );
-  const [durationSec, setDurationSec] = useState<number>(15);
-  const [seriesName, setSeriesName] = useState('Kancelář CZ');
+  const [durationSec, setDurationSec] = useState<number>(initialSeed?.durationSec || 15);
+  const [seriesName, setSeriesName] = useState(initialSeed?.seriesName || 'Kancelář CZ');
   const [episodeNumber, setEpisodeNumber] = useState<number>(1);
-  const [humorStyle, setHumorStyle] = useState('');
+  const [humorStyle, setHumorStyle] = useState(initialSeed?.humorStyle || '');
   const [rawVideoPath, setRawVideoPath] = useState('');
   const [dubAudioPath, setDubAudioPath] = useState('');
 
@@ -115,8 +131,43 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
   const [boardroomSession, setBoardroomSession] = useState<BoardroomSession | null>(null);
   const [isDebating, setIsDebating] = useState(false);
 
+  const [fleetAudit, setFleetAudit] = useState<TitanCoreFleetAuditReport | null>(null);
+  const [isAuditingFleet, setIsAuditingFleet] = useState(false);
+  const [showAuditBreakdown, setShowAuditBreakdown] = useState(false);
+  const [openMenuAssetId, setOpenMenuAssetId] = useState<string | null>(null);
+
   const canCreateVideos = !currentActor || currentActor.permissions.includes('create_edit_videos');
   const canPublish = !currentActor || currentActor.permissions.includes('publish_videos');
+
+  useEffect(() => {
+    if (!initialSeed) return;
+    setSeriesName(initialSeed.seriesName);
+    setVisualDescription(initialSeed.visualDescription);
+    setDurationSec(Math.max(10, Math.min(25, initialSeed.durationSec || 15)));
+    if (initialSeed.humorStyle !== undefined) {
+      setHumorStyle(initialSeed.humorStyle);
+    }
+    setStatusNotice(`OSINT předloha "${initialSeed.seriesName}" byla načtena do TitanCore YPP generátoru.`);
+  }, [initialSeed]);
+
+  const runFleetAudit = async () => {
+    setIsAuditingFleet(true);
+    try {
+      const res = await fetch('/v1/factory/titancore/audit');
+      if (res.ok) {
+        const report = (await res.json()) as TitanCoreFleetAuditReport;
+        setFleetAudit(report);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setIsAuditingFleet(false);
+    }
+  };
+
+  useEffect(() => {
+    runFleetAudit();
+  }, []);
 
   useEffect(() => {
     if (!activeManifest) {
@@ -250,6 +301,7 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
         fetchRunTrace(data.runId);
       }
       onRefreshAssets();
+      runFleetAudit();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Síťová chyba při komunikaci s TitanCore API.');
     } finally {
@@ -388,25 +440,111 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
           </p>
         </div>
 
-        {activeManifest && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div
-              data-testid="titancore-ypp-badge"
-              className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 font-bold ${yppTraffic.cls}`}
-            >
-              <span className={`h-2.5 w-2.5 rounded-full ${yppTraffic.dot}`} />
-              <span>YPP {yppScore}/100</span>
-              <span className="text-[10px] opacity-85 hidden sm:inline">· {yppTraffic.label}</span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeManifest && (
+            <>
+              <div
+                data-testid="titancore-ypp-badge"
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 font-bold ${yppTraffic.cls}`}
+              >
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping ${yppTraffic.dot}`} />
+                  <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${yppTraffic.dot}`} />
+                </span>
+                <span>YPP {yppScore}/100</span>
+                <span className="text-[10px] opacity-85 hidden sm:inline">· {yppTraffic.label}</span>
+              </div>
+              <div
+                data-testid="titancore-healing-badge"
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-zinc-200 font-bold"
+              >
+                Self-Healing: {activeManifest.healing_iterations}×
+              </div>
+            </>
+          )}
+          <button
+            type="button"
+            data-testid="titancore-fleet-audit-btn"
+            disabled={isAuditingFleet}
+            onClick={() => {
+              runFleetAudit();
+              setShowAuditBreakdown((v) => !v);
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 font-bold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition"
+          >
+            <Activity className={`h-3.5 w-3.5 ${isAuditingFleet ? 'animate-spin' : ''}`} />
+            <span>Audit Flotily ({fleetAudit ? `${fleetAudit.passedCount}/${fleetAudit.totalChecked}` : '…'})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Automated TitanCore Fleet Audit Summary */}
+      {fleetAudit && (
+        <div
+          data-testid="titancore-fleet-audit-card"
+          className={`rounded-lg border p-3.5 space-y-2.5 transition-all ${
+            fleetAudit.allPassed
+              ? 'border-emerald-500/35 bg-emerald-950/15'
+              : 'border-amber-500/45 bg-amber-950/20'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPulseBadge
+                status={fleetAudit.allPassed ? 'ready' : 'rendering'}
+                label={fleetAudit.allPassed ? 'AUDIT PASS · 100% YPP SAFE' : 'NUTNÁ KONTROLA'}
+              />
+              <span className="font-bold text-white">
+                Prověřeno {fleetAudit.totalChecked} skriptů (uložené assety + 10–25s sweep)
+              </span>
             </div>
-            <div
-              data-testid="titancore-healing-badge"
-              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-zinc-200 font-bold"
-            >
-              Self-Healing: {activeManifest.healing_iterations}×
+            <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums">
+              <span className={fleetAudit.highestWordsPerSec <= 3.5 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                Max tempo: {fleetAudit.highestWordsPerSec.toFixed(2)} / {fleetAudit.maxAllowedWordsPerSec} sl/s
+              </span>
+              <span className={fleetAudit.lowestYppScore >= 92 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                Min YPP: {fleetAudit.lowestYppScore} / {fleetAudit.minAllowedYppScore}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAuditBreakdown((v) => !v)}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-cyan-400 transition"
+              >
+                <span>{showAuditBreakdown ? 'Skrýt detail' : 'Rozpis skriptů'}</span>
+                <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${showAuditBreakdown ? 'rotate-180' : ''}`} />
+              </button>
             </div>
           </div>
-        )}
-      </div>
+
+          <div className="nexus-card-menu" data-open={showAuditBreakdown ? 'true' : 'false'}>
+            <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2 border-t border-zinc-800/70">
+                {fleetAudit.items.map((item) => (
+                  <div
+                    key={item.assetId}
+                    className="rounded border border-zinc-800 bg-zinc-950/90 px-2.5 py-2 flex items-center justify-between gap-2 text-[10px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-zinc-200 truncate">{item.seriesName}</div>
+                      <div className="text-zinc-400">
+                        {item.durationSec}s · {item.source === 'stored_asset' ? 'Asset v DB' : 'Sweep test'}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 tabular-nums">
+                      <div className={item.maxWordsPerSec <= 3.5 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                        {item.maxWordsPerSec.toFixed(2)} sl/s
+                      </div>
+                      <div className={item.yppScore >= 92 ? 'text-cyan-300 font-bold' : 'text-amber-300 font-bold'}>
+                        YPP {item.yppScore}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-rose-300">
@@ -653,31 +791,25 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
                     <Film className="h-4 w-4 text-emerald-400" />
                     <span>MoviePy 2.x YPP Render ({activeManifest.delivery.resolution})</span>
                   </div>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  <StatusPulseBadge
+                    status={renderStatus === 'idle' ? 'rendering' : renderStatus}
+                    label={
                       renderStatus === 'ready'
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
+                        ? 'READY MP4'
                         : renderStatus === 'failed'
-                        ? 'bg-rose-500/15 text-rose-300 border border-rose-500/40'
-                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/40'
-                    }`}
-                  >
-                    {renderStatus === 'ready'
-                      ? 'READY MP4'
-                      : renderStatus === 'failed'
-                      ? 'FAILED'
-                      : 'RENDERING...'}
-                  </span>
+                        ? 'FAILED'
+                        : 'RENDERING...'
+                    }
+                  />
                 </div>
 
                 {renderStatus === 'ready' && activeAsset?.streamUrl ? (
                   <div className="space-y-2.5">
                     <div className="mx-auto w-[210px] h-[373px] rounded-lg border border-emerald-500/40 bg-black overflow-hidden">
-                      <video
+                      <LazyVideo
                         key={activeAsset.id}
+                        priority
                         controls
-                        playsInline
-                        preload="metadata"
                         poster={`/api/v1/assets/${activeAsset.id}/stream?format=poster`}
                         src={activeAsset.streamUrl}
                         className="w-full h-full object-contain"
@@ -843,38 +975,96 @@ export const VideoFactoryPanel: React.FC<VideoFactoryPanelProps> = ({
             <span>Nedávné TitanCore YPP Asset Manifesty ({titanCoreAssets.length})</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {titanCoreAssets.slice(0, 6).map((item) => (
-              <div
-                key={item.id}
-                className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 flex flex-col justify-between gap-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="font-bold text-white line-clamp-1">{item.title}</div>
-                  <span className="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 shrink-0">
-                    YPP {item.yppScore ?? item.titanCoreManifest?.ypp_score ?? 92}/100
-                  </span>
+            {titanCoreAssets.slice(0, 6).map((item) => {
+              const isMenuOpen = openMenuAssetId === item.id;
+              const itemStatus = item.renderStatus || item.status || 'ready';
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 flex flex-col justify-between gap-2 hover:border-emerald-500/40 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-bold text-white line-clamp-1">{item.title}</div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StatusPulseBadge status={itemStatus} label={`YPP ${item.yppScore ?? item.titanCoreManifest?.ypp_score ?? 92}`} />
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 flex items-center justify-between gap-2">
+                    <span>
+                      Stopáž: <strong className="text-zinc-200">{item.durationSec || 15}s</strong>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {item.titanCoreManifest && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveManifest(item.titanCoreManifest!);
+                            setActiveAsset(item);
+                            setRenderStatus(item.renderStatus || item.status || 'ready');
+                            setActiveRunId(item.runId || null);
+                          }}
+                          className="rounded border border-zinc-700 hover:border-cyan-400 px-2 py-0.5 text-cyan-300 transition"
+                        >
+                          Otevřít manifest
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`titancore-card-menu-toggle-${item.id}`}
+                        aria-expanded={isMenuOpen}
+                        onClick={() => setOpenMenuAssetId(isMenuOpen ? null : item.id)}
+                        className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:border-emerald-400 transition"
+                      >
+                        <span>Akce</span>
+                        <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${isMenuOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="nexus-card-menu" data-open={isMenuOpen ? 'true' : 'false'}>
+                    <div>
+                      <div className="pt-2 border-t border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => downloadVideoAsset(item)}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-emerald-300 hover:bg-emerald-500/25 transition"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>Stáhnout MP4</span>
+                        </button>
+                        {item.openSourceGenPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => copyTextSafely(item.openSourceGenPrompt!)}
+                            className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-1 text-cyan-300 hover:bg-cyan-500/25 transition"
+                          >
+                            <Copy className="h-3 w-3" />
+                            <span>Kopírovat OpenGen Prompt</span>
+                          </button>
+                        )}
+                        {onOpenPublish && item.titanCoreManifest && (
+                          <button
+                            type="button"
+                            disabled={!canPublish}
+                            onClick={() =>
+                              onOpenPublish(item.titanCoreManifest!.youtube_metadata.title, '9:16', 'viral_hook', {
+                                assetId: item.id,
+                                description: item.titanCoreManifest!.youtube_metadata.description,
+                                tags: item.titanCoreManifest!.youtube_metadata.tags,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2 py-1 font-bold text-black hover:bg-emerald-400 disabled:opacity-40 transition"
+                          >
+                            <Share2 className="h-3 w-3" />
+                            <span>Publikovat</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-[10px] text-zinc-400 flex items-center justify-between gap-2">
-                  <span>
-                    Stav: <strong className="text-zinc-200">{item.renderStatus || item.status || 'ready'}</strong> · {item.durationSec || 15}s
-                  </span>
-                  {item.titanCoreManifest && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveManifest(item.titanCoreManifest!);
-                        setActiveAsset(item);
-                        setRenderStatus(item.renderStatus || item.status || 'ready');
-                        setActiveRunId(item.runId || null);
-                      }}
-                      className="rounded border border-zinc-700 hover:border-cyan-400 px-2 py-0.5 text-cyan-300"
-                    >
-                      Otevřít manifest
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

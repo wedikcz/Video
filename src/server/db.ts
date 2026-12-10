@@ -240,7 +240,7 @@ class NexusDatabase {
     }
   }
 
-  public schedulePersist(delayMs = 250): void {
+  public schedulePersist(delayMs = 40): void {
     const filePath = this.getStateFilePath();
     if (!filePath) return;
     if (this.persistTimer) clearTimeout(this.persistTimer);
@@ -943,6 +943,74 @@ class NexusDatabase {
         aspectRatios: ['9:16', '16:9', '1:1', '21:9'],
         features: ['4-Pillar Structured Prompt', 'Zero External API', 'Camera Keyframes', 'Temporal Beats'],
         avatarIcon: 'Cpu',
+      },
+      {
+        id: 'wedikcz-omniframe',
+        name: 'wedikcz/Omniframe Compositor',
+        category: 'video',
+        provider: 'wedikcz/Omniframe (Open MIT)',
+        description:
+          'Open-source multi-frame kompozitor pro bezplatné řetězení klíčových snímků, kamerových drah a OSINT scénářů bez kreditů.',
+        badge: 'FREE OMNIFRAME',
+        supportedModes: ['text_to_video', 'image_to_video', 'video_to_video'],
+        maxDurationSec: 25,
+        creditCost: 0,
+        defaultFps: 30,
+        resolutions: ['720p', '1080p', '4K'],
+        aspectRatios: ['9:16', '16:9', '1:1'],
+        features: ['0 Kč / Zdarma', 'Multi-Frame Lock', 'OSINT Ready', 'github.com/wedikcz/Omniframe'],
+        avatarIcon: 'Layers',
+      },
+      {
+        id: 'wedikcz-video-titancore',
+        name: 'wedikcz/video · TitanCore YPP',
+        category: 'video',
+        provider: 'wedikcz/video (MoviePy 2.x)',
+        description:
+          'Autonomní YPP-safe engine s českým dabingem (≤ 3.5 slova/s, YPP ≥ 92), odstraněním původního audia a FFmpeg +faststart exportem zdarma.',
+        badge: 'FREE YPP ENGINE',
+        supportedModes: ['text_to_video', 'video_to_video'],
+        maxDurationSec: 25,
+        creditCost: 0,
+        defaultFps: 30,
+        resolutions: ['1080p'],
+        aspectRatios: ['9:16', '16:9'],
+        features: ['0 Kč / Zdarma', 'Pacing ≤ 3.5 sl/s', 'YPP ≥ 92/100', 'github.com/wedikcz/video'],
+        avatarIcon: 'Wand2',
+      },
+      {
+        id: 'cogvideox-5b-open',
+        name: 'CogVideoX-5B & Mochi-1 (Free)',
+        category: 'video',
+        provider: 'Zhipu / Genmo Open-Weights',
+        description:
+          'Dvojice bezplatných open-source difuzních video modelů pro lokální GPU a ComfyUI bez poplatků za tokeny či kredity.',
+        badge: 'FREE OPEN-WEIGHTS',
+        supportedModes: ['text_to_video', 'image_to_video'],
+        maxDurationSec: 12,
+        creditCost: 0,
+        defaultFps: 24,
+        resolutions: ['720p', '1080p'],
+        aspectRatios: ['9:16', '16:9', '1:1'],
+        features: ['0 Kč / Self-Hosted', 'Apache-2.0', 'LoRA Support', 'ComfyUI Node'],
+        avatarIcon: 'Globe',
+      },
+      {
+        id: 'opensora-2-free',
+        name: 'Open-Sora 2.0 + SkyReels-V2',
+        category: 'video',
+        provider: 'HPC-AI / Open Source',
+        description:
+          'Kompletně otevřený video generátor pro dlouhé plynulé sekvence a neomezenou produkci bez externího účtu.',
+        badge: 'FREE OPEN-SORA',
+        supportedModes: ['text_to_video', 'image_to_video', 'video_to_video'],
+        maxDurationSec: 20,
+        creditCost: 0,
+        defaultFps: 30,
+        resolutions: ['720p', '1080p'],
+        aspectRatios: ['9:16', '16:9'],
+        features: ['0 Kč / Open Weights', 'Infinite Sequence', 'No Rate Limits'],
+        avatarIcon: 'Sparkles',
       },
       {
         id: 'veo-3-1',
